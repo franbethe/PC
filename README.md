@@ -1,77 +1,49 @@
-# Concurrent P2P File Sharing
+# Intercambio P2P concurrente de archivos
 
-**English** · [Español](README.es.md)
+Sistema cliente-servidor en Java en el que los usuarios comparten pequeños archivos de texto (códigos de descuento) directamente entre ellos. Un servidor central actúa como *tracker*: sabe qué usuario tiene cada archivo, mientras que los archivos se transfieren de igual a igual por sockets independientes.
 
-A client–server system in Java where users share small text files (discount codes) directly with each other. A central server acts as a tracker: it knows which user owns which file, while the files themselves are transferred peer to peer over separate sockets.
+El objetivo principal del proyecto es la concurrencia. En lugar de apoyarse solo en `java.util.concurrent`, las primitivas de sincronización que usa el sistema están implementadas desde cero y se utilizan en el flujo real de datos.
 
-The main goal of the project is concurrency. Instead of relying only on `java.util.concurrent`, the synchronization primitives the system depends on are implemented from scratch and used in the real data flow.
+## Funcionamiento
 
-## Architecture
+1. Un cliente inicia sesión con un nombre único y abre su propio puerto P2P.
+2. Puede publicar un archivo, buscarlo o pedírselo a otro usuario.
+3. Cuando se pide un archivo, el servidor avisa al dueño para que se prepare y envía su dirección al solicitante.
+4. Los dos clientes se conectan directamente y se transfiere el archivo. A partir de ese momento, el solicitante también pasa a compartirlo.
 
-```
-            ┌──────────────── Server (tracker) ─────────────────┐
-            │   Producer thread ── bounded buffer ── N workers  │
-            │                                                   │
-            │          User registry (readers–writers)          │
-            └───────────────▲─────────────────────▲─────────────┘
-                            │    object streams   │
-            ┌───────────────┴───┐           ┌─────┴─────────────┐
-            │      Client A     │◄── P2P ──►│      Client B     │
-            │ menu · listener · │  socket   │ menu · listener · │
-            │ sender · receiver │           │ sender · receiver │
-            └───────────────────┘           └───────────────────┘
-```
+## Concurrencia
 
-1. A client logs in with a unique name and opens its own P2P port.
-2. It can publish a file, search for a file, or request one from another user.
-3. When a file is requested, the server tells the owner to get ready and forwards the owner's address to the requester.
-4. The two clients connect directly and the file is transferred. The requester then becomes another owner of that file.
-
-## Concurrency
-
-| Component | Technique |
+| Componente | Técnica |
 |---|---|
-| `Locks/LockRompeEmpate` | Tie-breaker (filter) lock for N threads, busy waiting on volatile values |
-| `Locks/LockTicket` | Ticket lock built on `AtomicInteger` |
-| `Locks/LockBakery` | Lamport's bakery algorithm |
-| `Concurrencia/AlmacenAcotado` | Bounded buffer with semaphores (producer–consumer) |
-| `Concurrencia/LectoresEscritoresMonitores` | Readers–writers with a monitor and condition variables |
-| `Concurrencia/LectoresEscritoresSemaforos` | Readers–writers with semaphores (baton passing) |
-| `Concurrencia/HashMap*` | Three thread-safe maps: conditions, semaphores and `synchronized` |
+| `Locks/LockRompeEmpate` | Lock de rompe-empate (filtro) para N hilos, con espera activa sobre valores volátiles |
+| `Locks/LockTicket` | Lock de ticket basado en `AtomicInteger` |
+| `Locks/LockBakery` | Algoritmo de la panadería de Lamport |
+| `Concurrencia/AlmacenAcotado` | Buffer acotado con semáforos (productor–consumidor) |
+| `Concurrencia/LectoresEscritoresMonitores` | Lectores–escritores con monitor y variables de condición |
+| `Concurrencia/LectoresEscritoresSemaforos` | Lectores–escritores con semáforos (paso de testigo) |
+| `Concurrencia/HashMap*` | Tres tablas hash concurrentes: condiciones, semáforos y `synchronized` |
 
-How they are used:
+Cómo se usan:
 
-- **Server:** a producer thread accepts connections and places them in a bounded buffer. A fixed pool of worker threads consumes them. If the buffer is full, the client is rejected with an error message.
-- **User registry:** each table uses a different map implementation, so all three mechanisms run under real load.
-- **Output streams:** every socket stream is protected by its own lock, because several threads (menu, listener, receiver) may write to the same stream.
-- **Console:** output is serialized with the bakery lock, so messages from different threads are never interleaved.
+- **Servidor:** un hilo productor acepta conexiones y las deja en un buffer acotado, del que las consume un conjunto fijo de hilos trabajadores. Si el buffer está lleno, el cliente se rechaza con un mensaje de error.
+- **Registro de usuarios:** cada tabla usa una implementación distinta, así que los tres mecanismos funcionan bajo carga real.
+- **Canales de salida:** cada stream de un socket está protegido por su propio lock, porque varios hilos (menú, oyente, receptor) pueden escribir en el mismo canal.
+- **Consola:** la salida se serializa con el lock de la panadería para que los mensajes de distintos hilos no se mezclen.
 
-## Running
+## Ejecución
 
-Requires Java 11 or later. From the repository root:
+Requiere Java 11 o superior. Desde la raíz del repositorio:
 
 ```bash
 javac -d bin -encoding UTF-8 $(find src -name "*.java")
 java -cp bin Servidor.Servidor      # terminal 1
-java -cp bin Cliente.Cliente        # terminals 2, 3, ...
+java -cp bin Cliente.Cliente        # terminales 2, 3, ...
 ```
 
-On Windows PowerShell, compile with `javac -d bin -encoding UTF-8 (Get-ChildItem -Recurse src -Filter *.java).FullName`.
+En PowerShell de Windows, compila con `javac -d bin -encoding UTF-8 (Get-ChildItem -Recurse src -Filter *.java).FullName`.
 
-Type `shut` in the server terminal to stop it. The server notifies every connected client before closing. Shared files are stored in `codigos/`. Server address, port, pool size and buffer capacity are set in `src/Protocolo/ConfiguracionRed.java`.
+Escribe `shut` en la terminal del servidor para cerrarlo; antes de cerrarse, avisa a todos los clientes conectados. Los archivos compartidos se guardan en `codigos/`. La dirección y el puerto del servidor, el número de trabajadores y la capacidad del buffer se configuran en `src/Protocolo/ConfiguracionRed.java`.
 
-## Project structure
+## Contexto
 
-```
-src/
-├── Cliente/       client menu, server listener, P2P sender and receiver
-├── Servidor/      tracker, producer and worker threads, per-client handler
-├── Concurrencia/  bounded buffer, readers–writers, concurrent collections
-├── Locks/         tie-breaker, ticket and bakery locks
-├── Datos/         serializable messages and user model
-└── Protocolo/     network configuration
-```
-
-## Context
-
-Developed with Gonzalo Lumeras Rivas as the final project for the Concurrent Programming course of the Double Degree in Mathematics and Computer Science at Universidad Complutense de Madrid. The code and console messages are in Spanish.
+Desarrollado junto a Gonzalo Lumeras Rivas como proyecto final de la asignatura de Programación Concurrente del Doble Grado en Matemáticas e Ingeniería Informática de la Universidad Complutense de Madrid.
