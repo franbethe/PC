@@ -72,4 +72,4 @@ src/
 
 ## Context
 
-Final project for the Concurrent Programming course of the Double Degree in Mathematics and Computer Science at Universidad Complutense de Madrid. The code and console messages are in Spanish.
+Developed with Gonzalo Lumeras Rivas as the final project for the Concurrent Programming course of the Double Degree in Mathematics and Computer Science at Universidad Complutense de Madrid. The code and console messages are in Spanish.
