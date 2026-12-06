@@ -1,5 +1,7 @@
 # Concurrent P2P File Sharing
 
+**English** · [Español](README.es.md)
+
 A client–server system in Java where users share small text files (discount codes) directly with each other. A central server acts as a tracker: it knows which user owns which file, while the files themselves are transferred peer to peer over separate sockets.
 
 The main goal of the project is concurrency. Instead of relying only on `java.util.concurrent`, the synchronization primitives the system depends on are implemented from scratch and used in the real data flow.
@@ -7,14 +9,14 @@ The main goal of the project is concurrency. Instead of relying only on `java.ut
 ## Architecture
 
 ```
-            ┌──────────────── Server (tracker) ────────────────┐
-            │  Producer thread ── bounded buffer ── N workers   │
-            │                                    │              │
-            │                     User registry (readers–writers)│
+            ┌──────────────── Server (tracker) ─────────────────┐
+            │   Producer thread ── bounded buffer ── N workers  │
+            │                                                   │
+            │          User registry (readers–writers)          │
             └───────────────▲─────────────────────▲─────────────┘
-                 object streams                    │
+                            │    object streams   │
             ┌───────────────┴───┐           ┌─────┴─────────────┐
-            │     Client A      │◄── P2P ──►│     Client B      │
+            │      Client A     │◄── P2P ──►│      Client B     │
             │ menu · listener · │  socket   │ menu · listener · │
             │ sender · receiver │           │ sender · receiver │
             └───────────────────┘           └───────────────────┘
